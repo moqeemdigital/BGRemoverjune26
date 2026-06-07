@@ -275,14 +275,21 @@
       setLoading(true);
       showStatus('Removing background…', 'info');
 
-      const formData = new FormData();
-      formData.append('image', selectedFile);
-
       try {
-        const res = await fetch('/remove-bg', { method: 'POST', body: formData });
+        const base64 = await toBase64(selectedFile);
+        const apiUrl = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
+          ? '/remove-bg'
+          : '/.netlify/functions/remove-bg';
+        const res = await fetch(apiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ image: base64, filename: selectedFile.name, mimetype: selectedFile.type }),
+        });
         if (!res.ok) {
-          const err = await res.json().catch(() => ({ error: res.statusText }));
-          throw new Error(err.error || 'Unknown error');
+          const text = await res.text();
+          let msg = res.statusText || 'Request failed';
+          try { msg = JSON.parse(text).error || msg; } catch (_) { msg = text || msg; }
+          throw new Error(msg);
         }
         const blob = await res.blob();
         resultBlob = blob;
@@ -306,6 +313,15 @@
       a.href = URL.createObjectURL(resultBlob);
       a.download = baseName + '_no_bg.png';
       a.click();
+    }
+
+    function toBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result.split(',')[1]);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
     }
 
     function setLoading(on) {
