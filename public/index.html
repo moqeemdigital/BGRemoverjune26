@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BG Remover</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      min-height: 100vh;
+      background: #0f0f13;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      color: #e2e2e2;
+    }
+
+    .card {
+      background: #1a1a24;
+      border: 1px solid #2a2a38;
+      border-radius: 20px;
+      padding: 40px 36px;
+      width: 100%;
+      max-width: 480px;
+      box-shadow: 0 24px 60px rgba(0,0,0,.5);
+    }
+
+    h1 {
+      font-size: 1.55rem;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+      margin-bottom: 4px;
+      background: linear-gradient(135deg, #a78bfa, #60a5fa);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .subtitle {
+      font-size: 0.82rem;
+      color: #6b7280;
+      margin-bottom: 32px;
+    }
+
+    /* Drop Zone */
+    .drop-zone {
+      border: 2px dashed #2e2e42;
+      border-radius: 14px;
+      padding: 40px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color .2s, background .2s;
+      position: relative;
+      margin-bottom: 24px;
+    }
+    .drop-zone:hover, .drop-zone.drag-over {
+      border-color: #7c3aed;
+      background: rgba(124,58,237,.05);
+    }
+    .drop-zone input[type="file"] {
+      position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+    }
+    .drop-icon {
+      font-size: 2.2rem;
+      margin-bottom: 10px;
+      opacity: .6;
+    }
+    .drop-label {
+      font-size: 0.88rem;
+      color: #6b7280;
+    }
+    .drop-label span { color: #a78bfa; font-weight: 600; }
+
+    /* Preview area */
+    .preview-area {
+      display: none;
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    .preview-area.visible { display: flex; }
+
+    .preview-box {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .preview-box label {
+      font-size: 0.72rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .6px;
+      color: #4b5563;
+    }
+    .preview-box .img-wrap {
+      background: repeating-conic-gradient(#1e1e2e 0% 25%, #25253a 0% 50%) 0 0 / 16px 16px;
+      border-radius: 10px;
+      overflow: hidden;
+      aspect-ratio: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .preview-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+    .placeholder-icon {
+      font-size: 2rem;
+      opacity: .2;
+    }
+
+    /* Buttons */
+    .actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 10px;
+    }
+
+    button {
+      border: none;
+      border-radius: 10px;
+      padding: 12px 6px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity .2s, transform .1s;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      line-height: 1.2;
+    }
+    button:active { transform: scale(.97); }
+    button:disabled { opacity: .35; cursor: not-allowed; }
+    button .btn-icon { font-size: 1.2rem; }
+
+    #btn-upload {
+      background: linear-gradient(135deg, #4f46e5, #7c3aed);
+      color: #fff;
+    }
+    #btn-remove {
+      background: linear-gradient(135deg, #7c3aed, #a855f7);
+      color: #fff;
+    }
+    #btn-download {
+      background: linear-gradient(135deg, #059669, #10b981);
+      color: #fff;
+    }
+
+    /* Spinner */
+    .spinner {
+      display: none;
+      width: 18px; height: 18px;
+      border: 2px solid rgba(255,255,255,.3);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin .7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Status */
+    .status {
+      margin-top: 18px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 0.82rem;
+      display: none;
+    }
+    .status.error { background: rgba(239,68,68,.12); color: #f87171; border: 1px solid rgba(239,68,68,.2); }
+    .status.success { background: rgba(16,185,129,.12); color: #6ee7b7; border: 1px solid rgba(16,185,129,.2); }
+    .status.info { background: rgba(124,58,237,.12); color: #c4b5fd; border: 1px solid rgba(124,58,237,.2); }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>BG Remover</h1>
+    <p class="subtitle">Remove image backgrounds instantly with AI</p>
+
+    <div class="drop-zone" id="dropZone">
+      <input type="file" id="fileInput" accept="image/*" />
+      <div class="drop-icon">🖼️</div>
+      <p class="drop-label"><span>Click to choose</span> or drag &amp; drop</p>
+      <p class="drop-label" style="margin-top:4px;font-size:.75rem;">PNG, JPG, WEBP — max 10 MB</p>
+    </div>
+
+    <div class="preview-area" id="previewArea">
+      <div class="preview-box">
+        <label>Original</label>
+        <div class="img-wrap"><img id="originalImg" src="" alt="original" /></div>
+      </div>
+      <div class="preview-box">
+        <label>Result</label>
+        <div class="img-wrap" id="resultWrap">
+          <span class="placeholder-icon">✨</span>
+          <img id="resultImg" src="" alt="result" style="display:none" />
+        </div>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button id="btn-upload" onclick="triggerUpload()">
+        <span class="btn-icon">📁</span>Upload
+      </button>
+      <button id="btn-remove" onclick="removeBg()" disabled>
+        <span class="spinner" id="spinner"></span>
+        <span class="btn-icon" id="removeIcon">✂️</span>Remove BG
+      </button>
+      <button id="btn-download" onclick="download()" disabled>
+        <span class="btn-icon">⬇️</span>Download
+      </button>
+    </div>
+
+    <div class="status" id="status"></div>
+  </div>
+
+  <script>
+    let selectedFile = null;
+    let resultBlob = null;
+
+    const fileInput = document.getElementById('fileInput');
+    const dropZone = document.getElementById('dropZone');
+    const originalImg = document.getElementById('originalImg');
+    const resultImg = document.getElementById('resultImg');
+    const resultWrap = document.getElementById('resultWrap');
+    const previewArea = document.getElementById('previewArea');
+    const btnRemove = document.getElementById('btn-remove');
+    const btnDownload = document.getElementById('btn-download');
+    const spinner = document.getElementById('spinner');
+    const removeIcon = document.getElementById('removeIcon');
+    const statusEl = document.getElementById('status');
+
+    function triggerUpload() { fileInput.click(); }
+
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files[0]) loadFile(fileInput.files[0]);
+    });
+
+    dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+    dropZone.addEventListener('drop', e => {
+      e.preventDefault();
+      dropZone.classList.remove('drag-over');
+      if (e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]);
+    });
+
+    function loadFile(file) {
+      if (!file.type.startsWith('image/')) return showStatus('Please upload an image file.', 'error');
+      if (file.size > 10 * 1024 * 1024) return showStatus('File too large. Max 10 MB.', 'error');
+
+      selectedFile = file;
+      resultBlob = null;
+      resultImg.style.display = 'none';
+      resultImg.src = '';
+      resultWrap.querySelector('.placeholder-icon').style.display = '';
+
+      const reader = new FileReader();
+      reader.onload = e => {
+        originalImg.src = e.target.result;
+        previewArea.classList.add('visible');
+      };
+      reader.readAsDataURL(file);
+
+      btnRemove.disabled = false;
+      btnDownload.disabled = true;
+      showStatus('Image ready. Click "Remove BG" to process.', 'info');
+    }
+
+    async function removeBg() {
+      if (!selectedFile) return;
+
+      setLoading(true);
+      showStatus('Removing background…', 'info');
+
+      const formData = new FormData();
+      formData.append('image', selectedFile);
+
+      try {
+        const res = await fetch('/remove-bg', { method: 'POST', body: formData });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({ error: res.statusText }));
+          throw new Error(err.error || 'Unknown error');
+        }
+        const blob = await res.blob();
+        resultBlob = blob;
+        const url = URL.createObjectURL(blob);
+        resultImg.src = url;
+        resultImg.style.display = 'block';
+        resultWrap.querySelector('.placeholder-icon').style.display = 'none';
+        btnDownload.disabled = false;
+        showStatus('Background removed successfully!', 'success');
+      } catch (err) {
+        showStatus('Error: ' + err.message, 'error');
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    function download() {
+      if (!resultBlob) return;
+      const a = document.createElement('a');
+      const baseName = selectedFile ? selectedFile.name.replace(/\.[^.]+$/, '') : 'image';
+      a.href = URL.createObjectURL(resultBlob);
+      a.download = baseName + '_no_bg.png';
+      a.click();
+    }
+
+    function setLoading(on) {
+      spinner.style.display = on ? 'block' : 'none';
+      removeIcon.style.display = on ? 'none' : '';
+      btnRemove.disabled = on;
+    }
+
+    function showStatus(msg, type) {
+      statusEl.textContent = msg;
+      statusEl.className = 'status ' + type;
+      statusEl.style.display = 'block';
+    }
+  </script>
+</body>
+</html>
